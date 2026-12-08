@@ -1,0 +1,28 @@
+{
+  "name": "chonk-club",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "dev:worker": "wrangler dev",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p worker/tsconfig.json",
+    "icons": "node scripts/icons.mjs",
+    "deploy": "npm run build && wrangler deploy"
+  },
+  "dependencies": {
+    "@fontsource-variable/nunito": "^5.3.1",
+    "@supabase/supabase-js": "^2.120.0",
+    "hono": "^5.0.0",
+    "preact": "^11.3.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261207.1",
+    "@preact/preset-vite": "^2.10.6",
+    "@resvg/resvg-js": "^2.6.2",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "wrangler": "^4.171.1"
+  }
+}

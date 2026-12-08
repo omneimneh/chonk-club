@@ -1,0 +1,30 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "chonk-club",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "account_id": "306a5a11d2dfb7d2509a994abc922bbe",
+  "routes": [{ "pattern": "chonk.omneimneh.com", "custom_domain": true }],
+  "workers_dev": false,
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "triggers": { "crons": ["17 3 * * *"] },
+  "observability": { "enabled": true },
+  "vars": {
+    "SUPABASE_URL": "https://xthlvlzqiakyzndoqxao.supabase.co",
+    "KIMI_BASE_URL": "https://api.moonshot.ai/anthropic",
+    "KIMI_MODEL": "kimi-k2.6",
+    // AI avatar limits: per IP, per member, and for the whole app.
+    "AI_LIMIT_IP_DAY": "5",
+    "AI_LIMIT_IP_MONTH": "30",
+    "AI_LIMIT_MEMBER_DAY": "5",
+    "AI_LIMIT_GLOBAL_DAY": "150",
+    "AI_LIMIT_GLOBAL_MONTH": "2000"
+  }
+  // Secrets (wrangler secret put): SUPABASE_SECRET_KEY, KIMI_API_KEY, IP_SALT
+}
