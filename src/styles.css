@@ -1485,3 +1485,91 @@ input[type='date'] {
     grid-template-columns: repeat(4, 1fr);
   }
 }
+
+/* Secret emoji combo */
+.secret-picker {
+  display: grid;
+  gap: 10px;
+}
+
+.secret-slots {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+}
+
+.secret-slots button {
+  width: 58px;
+  height: 58px;
+  font-size: 1.8rem;
+  font-weight: 800;
+  color: #2b2d4255;
+  border: 2px dashed #2b2d4266;
+  border-radius: 16px;
+  background: #fff;
+}
+
+.secret-slots button.filled {
+  color: inherit;
+  border: var(--border);
+  background: var(--butter);
+}
+
+.secret-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+  max-width: 320px;
+  margin: 0 auto;
+  width: 100%;
+}
+
+.secret-grid button {
+  aspect-ratio: 1;
+  min-width: 0;
+  padding: 0;
+  font-size: clamp(1.1rem, 5vw, 1.4rem);
+  border: 2px solid #2b2d4233;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.secret-grid button:active:not(:disabled) {
+  transform: scale(0.92);
+}
+
+.secret-grid button:disabled {
+  opacity: 0.45;
+}
+
+.secret-box {
+  padding: 12px;
+  border: 2px solid var(--ink);
+  border-radius: 16px;
+  background: #fff8e6;
+}
+
+.nudge {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+}
+
+.share-preview {
+  display: grid;
+  place-items: center;
+  min-height: 180px;
+  max-height: 55vh;
+  overflow: auto;
+  border: 2px solid #2b2d4222;
+  border-radius: 16px;
+  background: #fff;
+}
+
+.share-preview img {
+  display: block;
+  width: 100%;
+  height: auto;
+}

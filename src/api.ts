@@ -40,7 +40,7 @@ export type Unit = 'kg' | 'lb';
 export interface ClubState {
   today: string;
   group: { id: string; name: string; emoji: string; inviteCode: string; createdAt: string };
-  me: { id: string; username: string; isAdmin: boolean; unit: Unit; startKg: number | null; goalKg: number | null; shareWeights: boolean };
+  me: { id: string; username: string; isAdmin: boolean; unit: Unit; startKg: number | null; goalKg: number | null; shareWeights: boolean; hasSecret: boolean };
   members: Member[];
   myWeighIns: { id: string; date: string; kg: number }[];
 }

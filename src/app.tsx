@@ -421,7 +421,7 @@ function Shell() {
             onDelete={deletePost}
           />
         ) : tab === 'board' ? (
-          <Board state={state} />
+          <Board state={state} call={call} />
         ) : (
           <Club
             state={state}

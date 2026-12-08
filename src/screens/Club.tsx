@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { HttpError, type ClubState, type Member, type Unit } from '../api';
 import { Avatar } from '../components/Avatar';
+import { SecretPicker } from '../components/SecretPicker';
 import { Confirm, Sheet, Spinner, toast, Toggle } from '../components/ui';
 import { copyText, fmtNum, timeAgo, toUnit } from '../util';
 
@@ -36,7 +37,7 @@ const OVEN = [
   'Almost there, adding sparkle…',
 ];
 
-const CLUB_EMOJIS = ['🐱', '🐷', '🦛', '🐻', '🍩', '🥦', '🔥', '🐢', '🦄', '💪', '🍕', '🏋️'];
+const CLUB_EMOJIS = ['🐱', '🦊', '🦛', '🐻', '🐧', '🐨', '🍩', '🥦', '🔥', '🐢', '🦄', '💪', '🍕', '🏋️', '🌟', '🌈'];
 
 function errMsg(err: unknown) {
   return err instanceof HttpError ? err.message : 'Something went wrong.';
@@ -48,6 +49,7 @@ export function Club({ state, call, drawing, onDraw, refresh, onLogout, onLeft }
   const shareText = `Join my weight-loss club “${state.group.name}” on Chonk Club ${state.group.emoji}\nCode: ${state.group.inviteCode}\n${inviteLink}`;
 
   const [confirm, setConfirm] = useState<null | 'leave' | 'logout' | 'rotate'>(null);
+  const [pickingSecret, setPickingSecret] = useState(false);
   const [linkCode, setLinkCode] = useState<{ code: string; expiresAt: string; forName?: string } | null>(null);
   const [managing, setManaging] = useState<Member | null>(null);
 
@@ -136,12 +138,20 @@ export function Club({ state, call, drawing, onDraw, refresh, onLogout, onLeft }
 
       {state.me.isAdmin && <AdminSettings state={state} call={call} refresh={refresh} />}
 
-      <section class="card stack">
-        <h3>This device</h3>
+      <section class="card stack" id="signin">
+        <h3>Signing in</h3>
         <p class="muted-text small">
-          There are no passwords here, so your sign-in lives on this phone. To use Chonk Club on another device, make a login code here
-          and enter it there.
+          To log in on any phone, enter the invite code and your name <strong>{state.me.username}</strong>
+          {state.me.hasSecret ? ', then tap your secret emoji combo.' : '.'}
         </p>
+        {state.me.hasSecret ? (
+          <p class="small">🔐 Your secret combo is set.</p>
+        ) : (
+          <p class="small error-text">⚠️ No secret combo yet, so anyone with the invite code could log in as you.</p>
+        )}
+        <button class={state.me.hasSecret ? 'btn ghost' : 'btn'} onClick={() => setPickingSecret(true)}>
+          🔐 {state.me.hasSecret ? 'Change my secret combo' : 'Set my secret combo'}
+        </button>
         <button class="btn ghost" onClick={makeLinkCode}>
           📱 Log in on another device
         </button>
@@ -154,6 +164,8 @@ export function Club({ state, call, drawing, onDraw, refresh, onLogout, onLeft }
           </button>
         </div>
       </section>
+
+      <SecretSheet open={pickingSecret} call={call} refresh={refresh} onClose={() => setPickingSecret(false)} />
 
       <Sheet open={linkCode !== null} onClose={() => setLinkCode(null)} title={linkCode?.forName ? `Rescue code for ${linkCode.forName}` : 'Your login code'}>
         {linkCode && (
@@ -193,8 +205,8 @@ export function Club({ state, call, drawing, onDraw, refresh, onLogout, onLeft }
         title="Log out on this device?"
         message={
           <>
-            To get back in as <strong>{me.username}</strong> you will need a login code from another signed-in device, or a rescue code from
-            an admin. (Your data stays safe.)
+            To get back in, enter the invite code and the name <strong>{me.username}</strong>
+            {state.me.hasSecret ? ', then your secret emoji combo' : ''}. (Your data stays safe.)
           </>
         }
         confirmLabel="Log out"
@@ -239,6 +251,41 @@ export function Club({ state, call, drawing, onDraw, refresh, onLogout, onLeft }
         }}
       />
     </div>
+  );
+}
+
+function SecretSheet({ open, call, refresh, onClose }: { open: boolean; call: Call; refresh: () => Promise<void>; onClose: () => void }) {
+  const [secret, setSecret] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => setSecret([]), [open]);
+
+  async function save() {
+    setBusy(true);
+    try {
+      await call('PATCH', '/api/me', { secret });
+      await refresh();
+      onClose();
+      toast(`Secret combo saved: ${secret.join('')}. Don't forget it! 🔐`, 'party');
+    } catch (err) {
+      toast(errMsg(err), 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Sheet open={open} onClose={onClose} title="Your secret combo">
+      <div class="stack">
+        <p class="muted-text center">
+          Pick three emojis in order. With the invite code and your name, they log you back in on any phone. Make it a tiny story, like
+          🐸🍕🚀.
+        </p>
+        <SecretPicker value={secret} onChange={setSecret} />
+        <button class="btn big" disabled={busy || secret.length < 3} onClick={save}>
+          {busy ? 'Saving…' : 'Save my combo'}
+        </button>
+      </div>
+    </Sheet>
   );
 }
 

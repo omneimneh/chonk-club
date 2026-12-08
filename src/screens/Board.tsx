@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'preact/hooks';
 import type { ClubState, Member } from '../api';
 import { Avatar } from '../components/Avatar';
+import { ShareBoard } from '../components/ShareBoard';
 import { addDays, fmtPct } from '../util';
 
 type Metric = 'lost' | 'streak' | 'week' | 'goal';
@@ -67,8 +68,11 @@ function titles(state: ClubState): Map<string, string[]> {
   return out;
 }
 
-export function Board({ state }: { state: ClubState }) {
+type Call = <T = Record<string, unknown>>(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path: string, body?: unknown) => Promise<T>;
+
+export function Board({ state, call }: { state: ClubState; call: Call }) {
   const [metric, setMetric] = useState<Metric>('lost');
+  const [sharing, setSharing] = useState(false);
   const earned = useMemo(() => titles(state), [state]);
 
   const ranked = useMemo(() => {
@@ -150,6 +154,11 @@ export function Board({ state }: { state: ClubState }) {
           </div>
         ))}
       </section>
+
+      <button class="btn big" onClick={() => setSharing(true)}>
+        📸 Share weekly scoreboard
+      </button>
+      <ShareBoard open={sharing} onClose={() => setSharing(false)} state={state} call={call} />
 
       <p class="center small muted-text">
         Ranked by percentage so everyone competes fairly. Actual weights stay private unless a member chooses to share them. 🤫

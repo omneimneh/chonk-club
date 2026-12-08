@@ -15,6 +15,7 @@ export interface MemberRow {
   goal_reached_at: string | null;
   created_at: string;
   last_seen_at: string;
+  secret_hash: string | null;
 }
 
 export interface WeighInRow {

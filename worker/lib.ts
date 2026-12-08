@@ -137,6 +137,22 @@ export function addDays(date: string, days: number): string {
   return isoDate(d);
 }
 
+// --- Secret emoji combo ------------------------------------------------------------
+
+/** The emojis a secret combo is picked from (the client shows the same grid). */
+export const SECRET_EMOJIS = ['🍕', '🐸', '🚀', '🌮', '🦄', '🍩', '🐙', '🌈', '🎸', '🥑', '🐼', '⚡'];
+
+/** Three emojis from SECRET_EMOJIS as one string, null when absent; throws when malformed. */
+export function cleanSecret(input: unknown): string | null {
+  if (input === undefined || input === null) return null;
+  if (!Array.isArray(input) || input.length !== 3 || !input.every((e) => typeof e === 'string' && SECRET_EMOJIS.includes(e))) {
+    throw new ApiError(400, 'Pick three emojis for your secret combo.');
+  }
+  return input.join('');
+}
+
+export const secretHash = (memberId: string, combo: string) => sha256(`secret:${memberId}:${combo}`);
+
 // --- Rate limits ------------------------------------------------------------------
 
 export async function clientIpHash(req: Request, env: Env): Promise<string> {

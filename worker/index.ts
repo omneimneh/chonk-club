@@ -21,6 +21,8 @@ import {
   randomToken,
   sha256,
   takeQuota,
+  cleanSecret,
+  secretHash,
   type Env,
 } from './lib';
 import { quipFor } from './quips';
@@ -152,6 +154,8 @@ app.post('/api/groups', async (c) => {
   const name = cleanGroupName(b.groupName);
   const username = cleanUsername(b.username);
   const emoji = cleanEmoji(b.emoji, '🐱');
+  const secret = cleanSecret(b.secret);
+  if (!secret) throw new ApiError(400, 'Pick three emojis for your secret combo.');
   await ipQuota(c, 'create', 5, 10, 'Whoa, club tycoon! You can start more clubs tomorrow.');
 
   const sb = db(c.env);
@@ -163,8 +167,13 @@ app.post('/api/groups', async (c) => {
   }
   if (!group) throw new ApiError(500, 'Could not mint an invite code. Try again.');
 
+  const memberId = crypto.randomUUID();
   const member = check(
-    await sb.from('members').insert({ group_id: group.id, username, is_admin: true }).select().single(),
+    await sb
+      .from('members')
+      .insert({ id: memberId, group_id: group.id, username, is_admin: true, secret_hash: await secretHash(memberId, secret) })
+      .select()
+      .single(),
     'create member',
   ) as MemberRow;
   check(await sb.from('posts').insert({ group_id: group.id, member_id: member.id, kind: 'join', meta: { founder: true } }), 'post');
@@ -175,6 +184,7 @@ app.post('/api/join', async (c) => {
   const b = await readBody(c);
   const code = normalizeCode(b.code);
   const username = cleanUsername(b.username);
+  const secret = cleanSecret(b.secret);
   await ipQuota(c, 'join', 20, 60, 'Too many tries. The bouncer needs a minute. 🕶️');
   if (code.length !== 8) throw new ApiError(404, 'Invite codes look like ABCD-EFGH. Double-check it? 🧐');
 
@@ -182,16 +192,38 @@ app.post('/api/join', async (c) => {
   const group = check(await sb.from('groups').select('*').eq('invite_code', code).maybeSingle(), 'find group') as GroupRow | null;
   if (!group) throw new ApiError(404, 'No club with that code. Double-check it? 🧐');
 
-  const { count } = await sb.from('members').select('id', { count: 'exact', head: true }).eq('group_id', group.id);
-  if ((count ?? 0) >= MAX_MEMBERS) throw new ApiError(409, `This club is full (${MAX_MEMBERS} members max).`);
-
-  const r = await sb.from('members').insert({ group_id: group.id, username }).select().single();
-  if (r.error?.code === '23505') {
-    throw new ApiError(
-      409,
-      `Someone here already goes by “${username}”. If that’s you, open the app on your other phone → Club → “Log in on another device”, or ask an admin for a rescue code.`,
-    );
+  // Members are trusted not to impersonate each other: the invite code and a name that
+  // is already taken log back in as that member, behind their secret combo if they set one.
+  const members = check(await sb.from('members').select('id, username, secret_hash').eq('group_id', group.id), 'members') as Pick<
+    MemberRow,
+    'id' | 'username' | 'secret_hash'
+  >[];
+  const existing = members.find((m) => m.username.toLowerCase() === username.toLowerCase());
+  if (existing) {
+    if (existing.secret_hash) {
+      if (!secret) return c.json({ needSecret: 'existing', username: existing.username });
+      const ok = await takeQuota(c.env, [
+        [`secret:m:${existing.id}:h:${hourKey()}`, 6],
+        [`secret:m:${existing.id}:d:${dayKey()}`, 15],
+      ]);
+      if (!ok) throw new ApiError(429, `Too many wrong combos for ${existing.username}. Try again later, or ask an admin for a rescue code.`);
+      if ((await secretHash(existing.id, secret)) !== existing.secret_hash) {
+        throw new ApiError(403, `That’s not ${existing.username}’s secret combo. 🙅`);
+      }
+    }
+    return c.json({ token: await startSession(c.env, existing.id), groupId: group.id, rejoined: true });
   }
+
+  if (members.length >= MAX_MEMBERS) throw new ApiError(409, `This club is full (${MAX_MEMBERS} members max).`);
+  if (!secret) return c.json({ needSecret: 'new' });
+
+  const memberId = crypto.randomUUID();
+  const r = await sb
+    .from('members')
+    .insert({ id: memberId, group_id: group.id, username, secret_hash: await secretHash(memberId, secret) })
+    .select()
+    .single();
+  if (r.error?.code === '23505') throw new ApiError(409, 'Someone just grabbed that name. Try again!');
   const member = check(r, 'join') as MemberRow;
   check(await sb.from('posts').insert({ group_id: group.id, member_id: member.id, kind: 'join', meta: {} }), 'post');
   return c.json({ token: await startSession(c.env, member.id), groupId: group.id });
@@ -246,6 +278,7 @@ app.get('/api/state', auth, async (c) => {
       startKg: me.start_kg === null ? null : Number(me.start_kg),
       goalKg: me.goal_kg === null ? null : Number(me.goal_kg),
       shareWeights: me.share_weights,
+      hasSecret: Boolean(me.secret_hash),
     },
     members: memberRows.map((m) => {
       const stats = memberStats(m, byMember.get(m.id) ?? [], today);
@@ -312,6 +345,50 @@ app.get('/api/feed', auth, async (c) => {
       return { id: p.id, memberId: p.member_id, kind: p.kind, body: p.body, meta, createdAt: p.created_at, reactions: grouped };
     }),
   });
+});
+
+// A week-by-week table for the shareable leaderboard image. Percentages only: every member
+// sees everyone's percentages anyway, and absolute weights never leave the server here.
+app.get('/api/report', auth, async (c) => {
+  const group = c.get('group');
+  const today = clientToday(c.req.query('today'));
+  const count = Math.min(12, Math.max(2, Math.round(Number(c.req.query('weeks')) || 6)));
+  const sb = db(c.env);
+  const [members, weighIns] = await Promise.all([
+    sb.from('members').select('*').eq('group_id', group.id).order('created_at'),
+    sb.from('weigh_ins').select('id, member_id, logged_on, weight_kg').eq('group_id', group.id).order('logged_on').limit(20000),
+  ]);
+  const memberRows = check(members, 'members') as MemberRow[];
+  const logs = check(weighIns, 'weigh-ins') as WeighInRow[];
+
+  // Weeks run Monday to Sunday; the last one is this week so far.
+  const monday = addDays(today, -((new Date(`${today}T12:00:00Z`).getUTCDay() + 6) % 7));
+  const firstDay = [group.created_at.slice(0, 10), ...logs.map((l) => l.logged_on)].sort()[0];
+  const weeks: { start: string; end: string }[] = [];
+  for (let i = count - 1; i >= 0; i--) {
+    const start = addDays(monday, -7 * i);
+    const end = i === 0 ? today : addDays(start, 6);
+    if (end >= firstDay) weeks.push({ start, end });
+  }
+
+  const round = (n: number) => Math.round(n * 100) / 100;
+  const rows = memberRows.map((m) => {
+    const mine = logs.filter((l) => l.member_id === m.id).map((l) => ({ date: l.logged_on, kg: Number(l.weight_kg) }));
+    const stats = memberStats(m, logs.filter((l) => l.member_id === m.id), today);
+    const startKg = stats.startKg;
+    // Each cell is that week's loss as a % of the starting weight, so the cells add up to the total.
+    const cells = weeks.map((w) => {
+      if (startKg === null) return null;
+      const inWeek = mine.filter((l) => l.date >= w.start && l.date <= w.end);
+      if (!inWeek.length) return null;
+      const before = mine.filter((l) => l.date < w.start).pop();
+      const base = before?.kg ?? startKg;
+      return round(((base - inWeek[inWeek.length - 1].kg) / startKg) * 100);
+    });
+    return { memberId: m.id, cells, totalPct: stats.lostPct, logs: stats.logs };
+  });
+
+  return c.json({ today, weeks, rows });
 });
 
 app.post('/api/weighins', auth, async (c) => {
@@ -447,6 +524,8 @@ app.patch('/api/me', auth, async (c) => {
     update.goal_reached_at = null;
   }
   if (typeof b.shareWeights === 'boolean') update.share_weights = b.shareWeights;
+  const secret = cleanSecret(b.secret);
+  if (secret) update.secret_hash = await secretHash(me.id, secret);
   if (!Object.keys(update).length) return c.json({ ok: true });
 
   const r = await db(c.env).from('members').update(update).eq('id', me.id);

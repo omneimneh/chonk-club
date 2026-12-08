@@ -1,10 +1,11 @@
 import { useState } from 'preact/hooks';
 import { api, HttpError, type Session } from '../api';
 import { Mascot } from '../components/Mascot';
+import { SecretPicker } from '../components/SecretPicker';
 import { toast } from '../components/ui';
 import { formatCodeInput } from '../util';
 
-const EMOJIS = ['🐱', '🐷', '🦛', '🐻', '🍩', '🥦', '🔥', '🐢', '🦄', '💪'];
+const EMOJIS = ['🐱', '🦊', '🦛', '🐻', '🐧', '🐨', '🍩', '🥦', '🔥', '🐢', '🦄', '💪'];
 
 interface Props {
   sessions: Session[];
@@ -23,13 +24,16 @@ export function Welcome({ sessions, initialCode, initialLink, onSignedIn, onOpen
   const [emoji, setEmoji] = useState('🐱');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [secret, setSecret] = useState<string[]>([]);
+  // After a first try at joining: 'new' asks a newcomer to pick a combo, 'existing' asks a returning member for theirs.
+  const [secretStep, setSecretStep] = useState<null | { kind: 'new' | 'existing'; name: string }>(null);
 
-  async function run(fn: () => Promise<{ token: string; groupId: string }>) {
+  async function run(fn: () => Promise<{ token: string; groupId: string } | null>) {
     setBusy(true);
     setError('');
     try {
-      const { token, groupId } = await fn();
-      await onSignedIn(token, groupId);
+      const done = await fn();
+      if (done) await onSignedIn(done.token, done.groupId);
     } catch (err) {
       setError(err instanceof HttpError ? err.message : 'Something went wrong.');
     } finally {
@@ -39,11 +43,28 @@ export function Welcome({ sessions, initialCode, initialLink, onSignedIn, onOpen
 
   const join = (e: Event) => {
     e.preventDefault();
-    run(() => api('POST', '/api/join', { code, username }));
+    run(async () => {
+      const r = await api<{ token?: string; groupId?: string; needSecret?: 'new' | 'existing'; username?: string }>('POST', '/api/join', {
+        code,
+        username,
+        secret: secretStep && secret.length === 3 ? secret : undefined,
+      });
+      if (r.needSecret) {
+        setSecretStep({ kind: r.needSecret, name: r.username ?? username.trim() });
+        setSecret([]);
+        return null;
+      }
+      return { token: r.token!, groupId: r.groupId! };
+    });
+  };
+  const resetStep = () => {
+    setSecretStep(null);
+    setSecret([]);
+    setError('');
   };
   const start = (e: Event) => {
     e.preventDefault();
-    run(() => api('POST', '/api/groups', { groupName: clubName, username, emoji }));
+    run(() => api('POST', '/api/groups', { groupName: clubName, username, emoji, secret }));
   };
   const redeem = (e: Event) => {
     e.preventDefault();
@@ -97,7 +118,10 @@ export function Welcome({ sessions, initialCode, initialLink, onSignedIn, onOpen
                 autoComplete="off"
                 autoCapitalize="characters"
                 spellcheck={false}
-                onInput={(e) => setCode(formatCodeInput((e.target as HTMLInputElement).value))}
+                onInput={(e) => {
+                  setCode(formatCodeInput((e.target as HTMLInputElement).value));
+                  if (secretStep) resetStep();
+                }}
                 required
               />
             </label>
@@ -108,13 +132,31 @@ export function Welcome({ sessions, initialCode, initialLink, onSignedIn, onOpen
                 placeholder="e.g. Snack Destroyer"
                 maxLength={20}
                 autoComplete="nickname"
-                onInput={(e) => setUsername((e.target as HTMLInputElement).value)}
+                onInput={(e) => {
+                  setUsername((e.target as HTMLInputElement).value);
+                  if (secretStep) resetStep();
+                }}
                 required
               />
+              <small class="muted-text">Already a member? Use the same name to log back in.</small>
             </label>
+            {secretStep && (
+              <div class="secret-box stack">
+                {secretStep.kind === 'existing' ? (
+                  <p class="center">
+                    👋 Welcome back, <strong>{secretStep.name}</strong>! Tap your secret emoji combo.
+                  </p>
+                ) : (
+                  <p class="center">
+                    🔐 <strong>Pick a secret emoji combo.</strong> You'll tap it to log back in on any phone. Make it a tiny story, like 🐸🍕🚀.
+                  </p>
+                )}
+                <SecretPicker value={secret} onChange={setSecret} />
+              </div>
+            )}
             {error && <p class="error-text">{error}</p>}
-            <button class="btn big" disabled={busy || code.length < 9 || username.trim().length < 2}>
-              {busy ? 'Opening the doors…' : 'Let me in 🐾'}
+            <button class="btn big" disabled={busy || code.length < 9 || username.trim().length < 2 || (secretStep !== null && secret.length < 3)}>
+              {busy ? 'Opening the doors…' : secretStep?.kind === 'existing' ? 'Log me back in 🔑' : 'Let me in 🐾'}
             </button>
           </form>
         )}
@@ -152,8 +194,13 @@ export function Welcome({ sessions, initialCode, initialLink, onSignedIn, onOpen
                 required
               />
             </label>
+            <div class="field">
+              <span>Your secret emoji combo</span>
+              <small class="muted-text">With the invite code and your name, it logs you back in on any phone. Make it a tiny story!</small>
+              <SecretPicker value={secret} onChange={setSecret} />
+            </div>
             {error && <p class="error-text">{error}</p>}
-            <button class="btn big pink" disabled={busy || clubName.trim().length < 2 || username.trim().length < 2}>
+            <button class="btn big pink" disabled={busy || clubName.trim().length < 2 || username.trim().length < 2 || secret.length < 3}>
               {busy ? 'Building the clubhouse…' : 'Create my club 🎉'}
             </button>
           </form>
@@ -198,7 +245,7 @@ export function Welcome({ sessions, initialCode, initialLink, onSignedIn, onOpen
               setError('');
             }}
           >
-            Already a member on another phone? Use a login code
+            Got a login code or a rescue code?
           </button>
         )}
       </p>
@@ -206,7 +253,7 @@ export function Welcome({ sessions, initialCode, initialLink, onSignedIn, onOpen
       <footer class="foot">
         No emails. No passwords. Just vibes and an invite code.
         <br />
-        <button class="link-btn" onClick={() => toast('Your sign-in lives on this device. Keep a login code handy if you switch phones! 📱')}>
+        <button class="link-btn" onClick={() => toast('Join with the invite code and a name. To log back in on any phone, use the same code, the same name and your secret emoji combo. 🔐')}>
           How does sign-in work?
         </button>
       </footer>

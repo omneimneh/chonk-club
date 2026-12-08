@@ -9,17 +9,19 @@ A tiny, cute weight-loss club app for you and your friends: a replacement for th
 - 📊 **Dashboard**: lost so far, current weight, daily streak, club rank, goal progress bar and a weight chart.
 - 📣 **Feed**: weigh-ins, milestones, posts and reactions (🔥💪😂🍩👏😱).
 - 🏆 **Leaderboard** by % lost (fair for everyone), weekly change, streak or goal progress, with earned titles like *Supreme Shrinker*, *Snack Ambassador* and *Ghost Mode*.
+- 📸 **Shareable weekly scoreboard**: a picture with a row per member and a column per week (4–12 weeks), each box the % of starting weight lost that week, plus the total. Share it straight to WhatsApp or save it. Percentages only.
 - 🤫 **Privacy**: by default the club only sees percentages; each member can choose to share actual weights.
 - 🎨 **Avatars**: a random cute blob by default, or an AI-drawn one (Kimi draws an SVG from a short description), rate limited. Drawing runs in the background, so members can leave the page while it works.
 - 📱 Mobile first, installable (add to home screen), works fine on desktop too.
 
-## How sign-in works (and why nobody can hijack the scoreboard)
+## How sign-in works
 
 There are no accounts. A device gets a random 256-bit session token when it starts or joins a club; only its SHA-256 is stored.
 
 - **Joining needs the invite code** (8 characters from a 31-letter alphabet, about 40 bits). Join attempts are rate limited per IP, so guessing is hopeless. Admins can rotate the code at any time.
-- **Names are claimed once per club.** Typing someone else's name with the invite code does *not* log you in as them: the name is taken.
-- **Moving to another device** uses a one-time **login code** made on a signed-in device (15 minutes, single use). Lost your phone? An admin can make a **rescue code** (24 hours, single use).
+- **The invite code is the key to the club**, so it should stay inside the group. Members trust each other not to impersonate one another.
+- **Logging back in** on any phone: the invite code, your name, and your **secret emoji combo** (three emojis in order from a grid of 12, picked when you join and changeable in Club → Signing in). Only a SHA-256 of the combo is stored, and wrong guesses are limited per member (6 an hour, 15 a day). Members from before the combo existed log back in with the code and their name until they set one.
+- **Login codes** still work too: a one-time code made on a signed-in device (15 minutes), or a **rescue code** from an admin (24 hours) for anyone who forgets their combo.
 - **Admins** (the club creator, plus anyone they promote) can remove members, rotate the invite code and rename the club.
 - The database is only reachable through the Worker: RLS is on for every table with no policies, and the browser roles have no grants.
 
@@ -35,7 +37,7 @@ There are no accounts. A device gets a random 256-bit session token when it star
 
 ## Run it yourself
 
-1. Create a Supabase project and run [`supabase/migrations/0001_init.sql`](supabase/migrations/0001_init.sql) in the SQL editor.
+1. Create a Supabase project and run the files in [`supabase/migrations`](supabase/migrations) in order in the SQL editor.
 2. Set `SUPABASE_URL`, the account id and your domain in [`wrangler.jsonc`](wrangler.jsonc).
 3. Copy `.dev.vars.example` to `.dev.vars` and fill in `SUPABASE_SECRET_KEY`, `KIMI_API_KEY` (optional) and `IP_SALT`.
 4. `npm install`, then `npm run build && npx wrangler dev` to run locally on http://localhost:8787.
