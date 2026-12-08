@@ -1573,3 +1573,73 @@ input[type='date'] {
   width: 100%;
   height: auto;
 }
+
+.weights-line {
+  display: block;
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: #1f7a57;
+}
+
+.member-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 4px 0;
+  text-align: left;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+
+.member-row .chev {
+  font-size: 1.4rem;
+  color: #2b2d4266;
+}
+
+.mini-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.mini-stats > div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 8px 4px;
+  border: 2px solid #2b2d4222;
+  border-radius: 14px;
+  background: #fff;
+  text-align: center;
+}
+
+.mini-stats.weights > div {
+  background: #e8f8f1;
+}
+
+.mini-stats span {
+  font-size: 0.7rem;
+  font-weight: 800;
+  color: #6b6e85;
+  text-transform: uppercase;
+}
+
+.mini-stats strong {
+  font-size: 0.95rem;
+}
+
+.podium-kg,
+.lb-kg {
+  display: block;
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: #1f7a57;
+  text-align: center;
+}
+
+.lb-kg {
+  text-align: right;
+}

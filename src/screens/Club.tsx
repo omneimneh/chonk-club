@@ -3,7 +3,7 @@ import { HttpError, type ClubState, type Member, type Unit } from '../api';
 import { Avatar } from '../components/Avatar';
 import { SecretPicker } from '../components/SecretPicker';
 import { Confirm, Sheet, Spinner, toast, Toggle } from '../components/ui';
-import { copyText, fmtNum, timeAgo, toUnit } from '../util';
+import { copyText, fmtDate, fmtDelta, fmtNum, fmtPct, fmtWeight, sharedWeights, timeAgo, toUnit } from '../util';
 
 type Call = <T = Record<string, unknown>>(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path: string, body?: unknown) => Promise<T>;
 
@@ -116,21 +116,22 @@ export function Club({ state, call, drawing, onDraw, refresh, onLogout, onLeft }
         <ul class="member-list">
           {state.members.map((m) => (
             <li key={m.id}>
-              <Avatar member={m} size={40} />
-              <div class="grow">
-                <strong>
-                  {m.username} {m.isAdmin && <span title="Admin">👑</span>}
-                  {m.id === me.id && <span class="muted-text"> (you)</span>}
-                </strong>
-                <small class="muted-text">
-                  joined {timeAgo(m.joinedAt)} · {m.stats.logs} weigh-ins
-                </small>
-              </div>
-              {state.me.isAdmin && m.id !== me.id && (
-                <button class="icon-btn" aria-label={`Manage ${m.username}`} onClick={() => setManaging(m)}>
-                  ⋯
-                </button>
-              )}
+              <button class="member-row" onClick={() => setManaging(m)} aria-label={`${m.username}'s profile`}>
+                <Avatar member={m} size={40} />
+                <div class="grow">
+                  <strong>
+                    {m.username} {m.isAdmin && <span title="Admin">👑</span>}
+                    {m.id === me.id && <span class="muted-text"> (you)</span>}
+                  </strong>
+                  <small class="muted-text">
+                    joined {timeAgo(m.joinedAt)} · {m.stats.logs} weigh-ins
+                  </small>
+                  {sharedWeights(m, state.me.unit) && <small class="weights-line">⚖️ {sharedWeights(m, state.me.unit)}</small>}
+                </div>
+                <span class="chev" aria-hidden="true">
+                  ›
+                </span>
+              </button>
             </li>
           ))}
         </ul>
@@ -191,6 +192,8 @@ export function Club({ state, call, drawing, onDraw, refresh, onLogout, onLeft }
 
       <MemberSheet
         member={managing}
+        unit={state.me.unit}
+        canManage={state.me.isAdmin && managing?.id !== me.id}
         call={call}
         refresh={refresh}
         onClose={() => setManaging(null)}
@@ -250,6 +253,59 @@ export function Club({ state, call, drawing, onDraw, refresh, onLogout, onLeft }
           setConfirm(null);
         }}
       />
+    </div>
+  );
+}
+
+/** What everyone may see about a member: percentages always, weights only if they share them. */
+function MemberStats({ member, unit }: { member: Member; unit: Unit }) {
+  const s = member.stats;
+  const lost = s.lostPct === null ? '—' : s.lostPct >= 0 ? `−${fmtPct(s.lostPct)}` : `+${fmtPct(-s.lostPct)}`;
+  const shared = member.sharesWeights && s.currentKg !== null && s.currentKg !== undefined;
+  return (
+    <div class="stack">
+      <div class="mini-stats">
+        <div>
+          <span>Since start</span>
+          <strong>{lost}</strong>
+        </div>
+        <div>
+          <span>This week</span>
+          <strong>{fmtPct(s.weekChangePct, true)}</strong>
+        </div>
+        <div>
+          <span>Streak</span>
+          <strong>
+            {s.streak} {s.streak >= 3 ? '🔥' : 'd'}
+          </strong>
+        </div>
+        <div>
+          <span>Goal</span>
+          <strong>{s.goalProgress === null ? '—' : `${Math.round(s.goalProgress * 100)}%`}</strong>
+        </div>
+      </div>
+      {shared ? (
+        <div class="mini-stats weights">
+          <div>
+            <span>Start</span>
+            <strong>{fmtWeight(s.startKg, unit)}</strong>
+          </div>
+          <div>
+            <span>Now</span>
+            <strong>{fmtWeight(s.currentKg, unit)}</strong>
+          </div>
+          <div>
+            <span>Lost</span>
+            <strong>{s.lostKg === null || s.lostKg === undefined ? '—' : fmtDelta(-s.lostKg, unit)}</strong>
+          </div>
+          <div>
+            <span>Goal</span>
+            <strong>{fmtWeight(s.goalKg, unit)}</strong>
+          </div>
+        </div>
+      ) : (
+        <p class="small muted-text center">🤫 {member.username} keeps their actual weights private.</p>
+      )}
     </div>
   );
 }
@@ -506,12 +562,16 @@ function AdminSettings({ state, call, refresh }: { state: ClubState; call: Call;
 
 function MemberSheet({
   member,
+  unit,
+  canManage,
   call,
   refresh,
   onClose,
   onRescue,
 }: {
   member: Member | null;
+  unit: Unit;
+  canManage: boolean;
   call: Call;
   refresh: () => Promise<void>;
   onClose: () => void;
@@ -536,8 +596,12 @@ function MemberSheet({
             <Avatar member={member} size={56} />
             <p class="muted-text small">
               Joined {timeAgo(member.joinedAt)} · last seen {timeAgo(member.lastSeenAt)}
+              {member.stats.lastLoggedOn && <> · last weigh-in {fmtDate(member.stats.lastLoggedOn)}</>}
             </p>
           </div>
+          <MemberStats member={member} unit={unit} />
+          {canManage && (
+            <>
           <button
             class="btn ghost"
             onClick={() =>
@@ -565,6 +629,8 @@ function MemberSheet({
           <button class="btn ghost danger-text" onClick={() => setConfirmRemove(true)}>
             🚫 Remove from club
           </button>
+            </>
+          )}
         </div>
       </Sheet>
       <Confirm

@@ -9,8 +9,8 @@ A tiny, cute weight-loss club app for you and your friends: a replacement for th
 - 📊 **Dashboard**: lost so far, current weight, daily streak, club rank, goal progress bar and a weight chart.
 - 📣 **Feed**: weigh-ins, milestones, posts and reactions (🔥💪😂🍩👏😱).
 - 🏆 **Leaderboard** by % lost (fair for everyone), weekly change, streak or goal progress, with earned titles like *Supreme Shrinker*, *Snack Ambassador* and *Ghost Mode*.
-- 📸 **Shareable weekly scoreboard**: a picture with a row per member and a column per week (4–12 weeks), each box the % of starting weight lost that week, plus the total. Share it straight to WhatsApp or save it. Percentages only.
-- 🤫 **Privacy**: by default the club only sees percentages; each member can choose to share actual weights.
+- 📸 **Shareable weekly scoreboard**: a picture with a row per member and a column per week (4–12 weeks), each box the % of starting weight lost that week, plus the total. Share it straight to WhatsApp or save it. Kilos appear only for members who share their weights.
+- 🤫 **Privacy**: by default the club only sees percentages; members who share their weights show them on the leaderboard, the members list, their profile, the feed and the scoreboard picture.
 - 🎨 **Avatars**: a random cute blob by default, or an AI-drawn one (Kimi draws an SVG from a short description), rate limited. Drawing runs in the background, so members can leave the page while it works.
 - 📱 Mobile first, installable (add to home screen), works fine on desktop too.
 

@@ -2,7 +2,7 @@ import { useMemo, useState } from 'preact/hooks';
 import type { ClubState, Member } from '../api';
 import { Avatar } from '../components/Avatar';
 import { ShareBoard } from '../components/ShareBoard';
-import { addDays, fmtPct } from '../util';
+import { addDays, fmtDelta, fmtPct, fmtWeight, sharedWeights } from '../util';
 
 type Metric = 'lost' | 'streak' | 'week' | 'goal';
 
@@ -24,6 +24,15 @@ function valueOf(m: Member, metric: Metric): number | null {
     case 'goal':
       return m.stats.goalProgress;
   }
+}
+
+/** The same result in kilos (or pounds), for members who share their weights. */
+function displayKg(m: Member, metric: Metric, unit: 'kg' | 'lb'): string | null {
+  if (!m.sharesWeights) return null;
+  if (metric === 'lost' && typeof m.stats.lostKg === 'number') return fmtDelta(-m.stats.lostKg, unit);
+  if (metric === 'week' && typeof m.stats.weekChangeKg === 'number') return fmtDelta(m.stats.weekChangeKg, unit);
+  if (metric === 'goal' && typeof m.stats.goalKg === 'number') return `to ${fmtWeight(m.stats.goalKg, unit)}`;
+  return null;
 }
 
 function display(m: Member, metric: Metric): string {
@@ -104,6 +113,7 @@ export function Board({ state, call }: { state: ClubState; call: Call }) {
                 <Avatar member={m} size={[58, 76, 52][i]} />
                 <strong class="podium-name">{m.username}</strong>
                 <span class="podium-value">{display(m, metric)}</span>
+                {displayKg(m, metric, state.me.unit) && <span class="podium-kg">{displayKg(m, metric, state.me.unit)}</span>}
                 <div class="podium-block">{[2, 1, 3][i]}</div>
               </div>
             ) : (
@@ -125,6 +135,7 @@ export function Board({ state, call }: { state: ClubState; call: Call }) {
                 {m.username}
                 {m.id === state.me.id && <span class="muted-text"> (you)</span>}
               </strong>
+              {sharedWeights(m, state.me.unit) && <small class="weights-line">⚖️ {sharedWeights(m, state.me.unit)}</small>}
               <div class="titles">
                 {(earned.get(m.id) ?? []).map((t) => (
                   <span key={t} class="title-chip">
@@ -133,7 +144,10 @@ export function Board({ state, call }: { state: ClubState; call: Call }) {
                 ))}
               </div>
             </div>
-            <span class="lb-value">{display(m, metric)}</span>
+            <span class="lb-value">
+              {display(m, metric)}
+              {displayKg(m, metric, state.me.unit) && <small class="lb-kg">{displayKg(m, metric, state.me.unit)}</small>}
+            </span>
           </div>
         ))}
         {ranked.without.map((m) => (

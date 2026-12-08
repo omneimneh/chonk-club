@@ -1,7 +1,7 @@
 import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { HttpError, type ClubState, type Member } from '../api';
-import { fmtDate } from '../util';
+import { fmtDate, fmtNum, toUnit } from '../util';
 import { Blob as BlobFace, svgDataUrl } from './Avatar';
 import { Sheet, Spinner, toast } from './ui';
 
@@ -10,7 +10,16 @@ type Call = <T = Record<string, unknown>>(method: 'GET' | 'POST' | 'PATCH' | 'DE
 interface Report {
   today: string;
   weeks: { start: string; end: string }[];
-  rows: { memberId: string; cells: (number | null)[]; totalPct: number | null; logs: number }[];
+  rows: {
+    memberId: string;
+    cells: (number | null)[];
+    totalPct: number | null;
+    logs: number;
+    // Only for members who share their weights.
+    cellsKg?: (number | null)[];
+    totalKg?: number | null;
+    currentKg?: number | null;
+  }[];
 }
 
 const INK = '#2B2D42';
@@ -18,6 +27,12 @@ const MUTED = '#6B6E85';
 const FONT = "'Nunito Variable', ui-rounded, 'Segoe UI', Roboto, sans-serif";
 
 const pct = (v: number) => `${v > 0.004 ? '−' : v < -0.004 ? '+' : ''}${Math.abs(v).toFixed(1)}%`;
+
+/** A loss in kg as "−1.2 kg" (or lb), a gain as "+0.4 kg". */
+const lossLabel = (kg: number, unit: 'kg' | 'lb') => {
+  const v = toUnit(kg, unit);
+  return `${v > 0.04 ? '−' : v < -0.04 ? '+' : ''}${fmtNum(Math.abs(v))} ${unit}`;
+};
 
 /** The member's avatar as an image the canvas can draw. */
 function avatarImage(m: Member): Promise<HTMLImageElement | null> {
@@ -67,7 +82,9 @@ async function drawReport(state: ClubState, report: Report): Promise<Blob> {
   const W = Math.max(1080, pad * 2 + 32 + rankW + nameW + weeks.length * cellW + totalW);
   const headerH = 200;
   const colHeadH = 64;
-  const rowH = 88;
+  const unit = state.me.unit;
+  const anyShared = rows.some((r) => r.cellsKg);
+  const rowH = anyShared ? 100 : 88;
   const footH = 120;
   const H = headerH + colHeadH + rows.length * rowH + footH + 40;
 
@@ -178,24 +195,43 @@ async function drawReport(state: ClubState, report: Report): Promise<Blob> {
     ctx.font = `800 28px ${FONT}`;
     let name = m.username;
     while (ctx.measureText(name).width > nameW - 84 && name.length > 3) name = name.slice(0, -2);
-    ctx.fillText(name === m.username ? name : `${name}…`, ax + 70, mid);
+    const nowKg = r.currentKg;
+    ctx.fillText(name === m.username ? name : `${name}…`, ax + 70, typeof nowKg === 'number' ? mid - 13 : mid);
+    if (typeof nowKg === 'number') {
+      ctx.font = `800 20px ${FONT}`;
+      ctx.fillStyle = '#1F7A57';
+      ctx.fillText(`⚖️ ${fmtNum(toUnit(nowKg, unit))} ${unit} now`, ax + 70, mid + 18);
+    }
 
     r.cells.forEach((v, j) => {
       const cx = weeksX + j * cellW + 8;
       ctx.fillStyle = cellColor(v);
+      const kg = r.cellsKg?.[j];
+      const tall = anyShared;
       ctx.beginPath();
-      ctx.roundRect(cx, mid - 26, cellW - 16, 52, 14);
+      ctx.roundRect(cx, tall ? mid - 34 : mid - 26, cellW - 16, tall ? 68 : 52, 14);
       ctx.fill();
       ctx.textAlign = 'center';
       ctx.fillStyle = v === null ? '#B5B2AC' : INK;
       ctx.font = `800 22px ${FONT}`;
-      ctx.fillText(v === null ? '—' : pct(v), cx + (cellW - 16) / 2, mid + 1);
+      const withKg = typeof kg === 'number' && v !== null;
+      ctx.fillText(v === null ? '—' : pct(v), cx + (cellW - 16) / 2, withKg ? mid - 11 : mid + 1);
+      if (withKg) {
+        ctx.font = `700 18px ${FONT}`;
+        ctx.fillStyle = '#3D5A4C';
+        ctx.fillText(lossLabel(kg, unit), cx + (cellW - 16) / 2, mid + 15);
+      }
     });
 
     ctx.textAlign = 'center';
     ctx.fillStyle = r.totalPct === null ? '#B5B2AC' : r.totalPct > 0.004 ? '#1F9D6E' : r.totalPct < -0.004 ? '#E5566F' : INK;
     ctx.font = `900 32px ${FONT}`;
-    ctx.fillText(r.totalPct === null ? '—' : pct(r.totalPct), totalX + totalW / 2, mid);
+    const totalKg = r.totalKg;
+    ctx.fillText(r.totalPct === null ? '—' : pct(r.totalPct), totalX + totalW / 2, typeof totalKg === 'number' ? mid - 13 : mid);
+    if (typeof totalKg === 'number') {
+      ctx.font = `800 21px ${FONT}`;
+      ctx.fillText(lossLabel(totalKg, unit), totalX + totalW / 2, mid + 20);
+    }
   });
 
   // Footer
@@ -203,7 +239,13 @@ async function drawReport(state: ClubState, report: Report): Promise<Blob> {
   ctx.textAlign = 'left';
   ctx.fillStyle = MUTED;
   ctx.font = `700 21px ${FONT}`;
-  ctx.fillText('Each box is the % of starting weight lost that week (− lost, + gained). The boxes add up to the total.', pad, fy);
+  ctx.fillText(
+    anyShared
+      ? 'Boxes: weekly loss as % of starting weight (− lost, + gained). Kilos only for members who share them.'
+      : 'Each box is the % of starting weight lost that week (− lost, + gained). The boxes add up to the total.',
+    pad,
+    fy,
+  );
   ctx.fillStyle = INK;
   ctx.font = `900 24px ${FONT}`;
   ctx.fillText(`🐾 Chonk Club · ${location.host}`, pad, fy + 40);
@@ -283,7 +325,7 @@ export function ShareBoard({ open, onClose, state, call }: { open: boolean; onCl
             ⬇️ Save image
           </button>
         </div>
-        <p class="small muted-text center">Only percentages are shown, never actual weights.</p>
+        <p class="small muted-text center">Actual weights appear only for members who chose to share them.</p>
       </div>
     </Sheet>
   );

@@ -107,3 +107,15 @@ export function dailyLine(today: string): string {
   const n = [...today].reduce((a, c) => a + c.charCodeAt(0), 0);
   return DAILY[n % DAILY.length];
 }
+
+/** "85.0 kg now · −3.2 kg" for a member who shares their weights, else null. */
+export function sharedWeights(
+  m: { sharesWeights: boolean; stats: { currentKg?: number | null; lostKg?: number | null } },
+  unit: Unit,
+): string | null {
+  const now = m.stats.currentKg;
+  if (!m.sharesWeights || now === null || now === undefined) return null;
+  const lost = m.stats.lostKg;
+  const change = lost === null || lost === undefined || Math.abs(lost) < 0.05 ? '' : ` · ${fmtDelta(-lost, unit)}`;
+  return `${fmtWeight(now, unit)} now${change}`;
+}

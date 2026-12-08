@@ -352,8 +352,8 @@ app.get('/api/feed', auth, async (c) => {
   });
 });
 
-// A week-by-week table for the shareable leaderboard image. Percentages only: every member
-// sees everyone's percentages anyway, and absolute weights never leave the server here.
+// A week-by-week table for the shareable leaderboard image. Percentages for everyone (every
+// member sees them anyway); kilos only for members who chose to share their weights.
 app.get('/api/report', auth, async (c) => {
   const group = c.get('group');
   const today = clientToday(c.req.query('today'));
@@ -382,15 +382,18 @@ app.get('/api/report', auth, async (c) => {
     const stats = memberStats(m, logs.filter((l) => l.member_id === m.id), today);
     const startKg = stats.startKg;
     // Each cell is that week's loss as a % of the starting weight, so the cells add up to the total.
-    const cells = weeks.map((w) => {
+    const lostKg = weeks.map((w) => {
       if (startKg === null) return null;
       const inWeek = mine.filter((l) => l.date >= w.start && l.date <= w.end);
       if (!inWeek.length) return null;
       const before = mine.filter((l) => l.date < w.start).pop();
-      const base = before?.kg ?? startKg;
-      return round(((base - inWeek[inWeek.length - 1].kg) / startKg) * 100);
+      return (before?.kg ?? startKg) - inWeek[inWeek.length - 1].kg;
     });
-    return { memberId: m.id, cells, totalPct: stats.lostPct, logs: stats.logs };
+    const cells = lostKg.map((kg) => (kg === null || startKg === null ? null : round((kg / startKg) * 100)));
+    const shared = m.share_weights
+      ? { cellsKg: lostKg.map((kg) => (kg === null ? null : round(kg))), totalKg: stats.lostKg, currentKg: stats.currentKg }
+      : {};
+    return { memberId: m.id, cells, totalPct: stats.lostPct, logs: stats.logs, ...shared };
   });
 
   return c.json({ today, weeks, rows });
