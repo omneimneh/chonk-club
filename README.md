@@ -10,7 +10,7 @@ A tiny, cute weight-loss club app for you and your friends: a replacement for th
 - 📣 **Feed**: weigh-ins, milestones, posts and reactions (🔥💪😂🍩👏😱).
 - 🏆 **Leaderboard** by % lost (fair for everyone), weekly change, streak or goal progress, with earned titles like *Supreme Shrinker*, *Snack Ambassador* and *Ghost Mode*.
 - 🤫 **Privacy**: by default the club only sees percentages; each member can choose to share actual weights.
-- 🎨 **Avatars**: a random cute blob by default, or an AI-drawn one (Kimi draws an SVG from a short description), rate limited.
+- 🎨 **Avatars**: a random cute blob by default, or an AI-drawn one (Kimi draws an SVG from a short description), rate limited. Drawing runs in the background, so members can leave the page while it works.
 - 📱 Mobile first, installable (add to home screen), works fine on desktop too.
 
 ## How sign-in works (and why nobody can hijack the scoreboard)
@@ -30,7 +30,7 @@ There are no accounts. A device gets a random 256-bit session token when it star
 | Frontend | Preact + Vite, hand-written CSS, self-hosted Nunito font |
 | API | Cloudflare Worker (Hono), served with the static assets from one Worker |
 | Database | Supabase Postgres, accessed from the Worker with the secret key |
-| AI avatars | Kimi (Moonshot) through its Anthropic-compatible API; the SVG is rebuilt by a strict allowlist sanitizer and shown through `<img>` |
+| AI avatars | Kimi 3 (`kimi-k3`, effort `high`) through Moonshot's Anthropic-compatible API, run by a Durable Object (`AvatarStudio`, one per member) so a 30–150 s drawing survives the phone sleeping; the SVG is rebuilt by a strict allowlist sanitizer and shown through `<img>` |
 | Rate limits | Postgres counters (`take_quota`), per IP per day/month, per member per day, and global per day/month |
 
 ## Run it yourself
@@ -41,13 +41,13 @@ There are no accounts. A device gets a random 256-bit session token when it star
 4. `npm install`, then `npm run build && npx wrangler dev` to run locally on http://localhost:8787.
 5. Deploy with `npm run deploy`, and add the three secrets once with `npx wrangler secret put SUPABASE_SECRET_KEY` (and `KIMI_API_KEY`, `IP_SALT`).
 
-AI limits are plain vars in `wrangler.jsonc` (`AI_LIMIT_*`). A daily cron cleans old rate-limit rows and expired codes.
+The model, its effort (`KIMI_MODEL`, `KIMI_EFFORT`) and the AI limits (`AI_LIMIT_*`) are plain vars in `wrangler.jsonc`. A daily cron cleans old rate-limit rows and expired codes.
 
 ## Project layout
 
 ```
 src/                 Preact app (screens/, components/, api.ts, styles.css)
-worker/              Cloudflare Worker: API routes, stats, SVG sanitizer, Kimi client, quips
+worker/              Cloudflare Worker: API routes, stats, SVG sanitizer, Kimi client, avatar Durable Object, quips
 supabase/migrations  Database schema
 public/              Icons, manifest, security headers
 scripts/icons.mjs    Renders PNG icons from the SVG favicon

@@ -53,6 +53,7 @@ const ATTRIBUTES: Record<string, string> = {
   'stroke-linejoin': 'stroke-linejoin',
   'stroke-dasharray': 'stroke-dasharray',
   'stroke-opacity': 'stroke-opacity',
+  'stroke-miterlimit': 'stroke-miterlimit',
   opacity: 'opacity',
   'clip-rule': 'clip-rule',
   'clip-path': 'clip-path',
@@ -65,8 +66,6 @@ const ATTRIBUTES: Record<string, string> = {
 };
 
 const SAFE_VALUE = /^[A-Za-z0-9#.,%()\s+-]*$/;
-const URL_REF = /url\(/i;
-const LOCAL_REF = /^url\(#[A-Za-z][\w-]*\)$/;
 const VOID_OK = /^[\s]*$/;
 
 interface Tag {
@@ -100,14 +99,38 @@ function* tokens(svg: string): Generator<Tag> {
   }
 }
 
+// Each attribute's value must match its own shape, on top of the SAFE_VALUE character set.
+const NUMBER = /^-?(\d+\.?\d*|\.\d+)(e-?\d+)?(%|px)?$/i;
+const COLOR = /^(#[0-9a-f]{3,8}|[a-z]{3,20}|rgba?\(\s*[\d.%\s,]+\)|hsla?\(\s*[\d.%\s,]+(deg)?[\d.%\s,]*\)|url\(#[A-Za-z][\w-]*\))$/i;
+const PATH = /^[MmLlHhVvCcSsQqTtAaZz0-9eE.,\s+-]*$/;
+const POINTS = /^[0-9eE.,\s+-]*$/;
+const TRANSFORM = /^(\s*(matrix|translate|scale|rotate|skewX|skewY)\s*\([-+\d.,\se]*\)\s*,?)+\s*$/;
+const KEYWORD = /^[a-zA-Z-]{2,20}$/;
+const DASHES = /^(none|[\d.\s,]+)$/;
+
+const SHAPES: Record<string, RegExp> = {
+  d: PATH,
+  points: POINTS,
+  transform: TRANSFORM,
+  gradienttransform: TRANSFORM,
+  fill: COLOR,
+  stroke: COLOR,
+  'stop-color': COLOR,
+  'clip-path': /^(none|url\(#[A-Za-z][\w-]*\))$/,
+  'stroke-linecap': KEYWORD,
+  'stroke-linejoin': KEYWORD,
+  'fill-rule': KEYWORD,
+  'clip-rule': KEYWORD,
+  gradientunits: KEYWORD,
+  'stroke-dasharray': DASHES,
+  id: /^[A-Za-z][\w-]{0,40}$/,
+};
+
 function cleanValue(name: string, value: string): string | null {
   const v = value.trim();
   if (v.length > 6000 || !SAFE_VALUE.test(v)) return null;
-  if (URL_REF.test(v)) {
-    if (!['fill', 'stroke', 'clip-path'].includes(name) || !LOCAL_REF.test(v)) return null;
-  }
-  if (name === 'id' && !/^[A-Za-z][\w-]{0,40}$/.test(v)) return null;
-  return v;
+  const shape = SHAPES[name] ?? NUMBER;
+  return shape.test(v) ? v : null;
 }
 
 /** The sanitized SVG, or null if nothing usable is left. */
@@ -153,11 +176,23 @@ export function sanitizeSvg(input: string): string | null {
     }
 
     const attrs: string[] = [];
+    const seen = new Set<string>();
+    const fromStyle: [string, string][] = [];
     for (const [rawName, rawValue] of tag.attrs) {
+      if (rawName.toLowerCase() !== 'style') continue;
+      for (const decl of rawValue.split(';')) {
+        const i = decl.indexOf(':');
+        if (i > 0) fromStyle.push([decl.slice(0, i).trim(), decl.slice(i + 1).trim()]);
+      }
+    }
+    for (const [rawName, rawValue] of [...tag.attrs, ...fromStyle]) {
       const name = ATTRIBUTES[rawName.toLowerCase()];
       if (!name) continue;
       const value = cleanValue(rawName.toLowerCase(), rawValue);
-      if (value !== null) attrs.push(` ${name}="${value}"`);
+      if (value !== null && !seen.has(name)) {
+        seen.add(name);
+        attrs.push(` ${name}="${value}"`);
+      }
     }
     if (!['g', 'defs', 'lineargradient', 'radialgradient', 'stop', 'clippath'].includes(tag.name)) shapes += 1;
 
@@ -167,7 +202,7 @@ export function sanitizeSvg(input: string): string | null {
       out.push(`<${known}${attrs.join('')}>`);
       stack.push(known);
     }
-    if (out.length > 600) break;
+    if (out.length > 1200) break;
   }
 
   while (stack.length) out.push(`</${stack.pop()}>`);

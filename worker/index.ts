@@ -1,6 +1,6 @@
 import { Hono, type Context } from 'hono';
 import { createMiddleware } from 'hono/factory';
-import { generateAvatar } from './ai';
+import { STALE_JOB_MS, type AvatarJob } from './avatar-studio';
 import {
   addDays,
   ApiError,
@@ -115,6 +115,19 @@ const adminOnly = createMiddleware<{ Bindings: Env; Variables: Vars }>(async (c,
   if (!c.get('member').is_admin) throw new ApiError(403, 'Only club admins can do that. 👑');
   await next();
 });
+
+const studio = (c: C) => c.env.AVATARS.get(c.env.AVATARS.idFromName(c.get('member').id));
+
+function publicJob(job: AvatarJob | null) {
+  if (!job) return { status: 'idle' as const };
+  const stale = job.status === 'drawing' && Date.now() - job.startedAt > STALE_JOB_MS;
+  return {
+    status: stale ? ('failed' as const) : job.status,
+    startedAt: new Date(job.startedAt).toISOString(),
+    finishedAt: job.finishedAt ? new Date(job.finishedAt).toISOString() : null,
+    error: stale ? 'The avatar artist wandered off. Try again!' : (job.error ?? null),
+  };
+}
 
 async function writeQuota(c: C, kind: string, limit: number) {
   const ok = await takeQuota(c.env, [[`${kind}:m:${c.get('member').id}:h:${hourKey()}`, limit]]);
@@ -446,6 +459,10 @@ app.post('/api/me/avatar', auth, async (c) => {
   const me = c.get('member');
   const b = await readBody(c);
   const vibe = cleanText(b.vibe, 160);
+  const running = await studio(c).status();
+  if (running?.status === 'drawing' && Date.now() - running.startedAt < STALE_JOB_MS) {
+    return c.json(publicJob(running), 202);
+  }
   const ip = await clientIpHash(c.req.raw, c.env);
   const day = dayKey();
   const month = monthKey();
@@ -459,13 +476,11 @@ app.post('/api/me/avatar', auth, async (c) => {
   ]);
   if (!ok) throw new ApiError(429, 'The avatar oven needs to cool down. 🔥 Bake more tomorrow!');
 
-  const svg = await generateAvatar(c.env, me.username, vibe);
-  const sb = db(c.env);
-  check(await sb.from('members').update({ avatar_svg: svg }).eq('id', me.id), 'save avatar');
-  await sb.from('posts').delete().eq('member_id', me.id).eq('kind', 'avatar');
-  await sb.from('posts').insert({ group_id: c.get('group').id, member_id: me.id, kind: 'avatar', meta: { vibe } });
-  return c.json({ svg });
+  const job = await studio(c).start({ memberId: me.id, groupId: c.get('group').id, username: me.username, vibe });
+  return c.json(publicJob(job), 202);
 });
+
+app.get('/api/me/avatar', auth, async (c) => c.json(publicJob(await studio(c).status())));
 
 app.post('/api/me/avatar/shuffle', auth, async (c) => {
   await writeQuota(c, 'shuffle', 120);
@@ -568,6 +583,8 @@ app.delete('/api/admin/members/:id', auth, adminOnly, async (c) => {
 
 app.all('/api/*', (c) => c.json({ error: 'Not found.' }, 404));
 app.all('*', (c) => c.env.ASSETS.fetch(c.req.raw));
+
+export { AvatarStudio } from './avatar-studio';
 
 export default {
   fetch: app.fetch,

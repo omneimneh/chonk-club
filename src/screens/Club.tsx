@@ -9,6 +9,8 @@ type Call = <T = Record<string, unknown>>(method: 'GET' | 'POST' | 'PATCH' | 'DE
 interface Props {
   state: ClubState;
   call: Call;
+  drawing: boolean;
+  onDraw: (vibe: string) => Promise<void>;
   refresh: () => Promise<void>;
   onLogout: () => Promise<void>;
   onLeft: () => void;
@@ -25,10 +27,12 @@ const VIBES = [
 
 const OVEN = [
   'Sharpening the crayons…',
+  'Sketching the silhouette…',
   'Teaching the AI to draw cheeks…',
   'Adding a healthy amount of chonk…',
   'Consulting the council of cats…',
   'Mixing pastel paint…',
+  'Shading the tummy…',
   'Almost there, adding sparkle…',
 ];
 
@@ -38,7 +42,7 @@ function errMsg(err: unknown) {
   return err instanceof HttpError ? err.message : 'Something went wrong.';
 }
 
-export function Club({ state, call, refresh, onLogout, onLeft }: Props) {
+export function Club({ state, call, drawing, onDraw, refresh, onLogout, onLeft }: Props) {
   const me = state.members.find((m) => m.id === state.me.id)!;
   const inviteLink = `${location.origin}/join/${state.group.inviteCode}`;
   const shareText = `Join my weight-loss club “${state.group.name}” on Chonk Club ${state.group.emoji}\nCode: ${state.group.inviteCode}\n${inviteLink}`;
@@ -103,7 +107,7 @@ export function Club({ state, call, refresh, onLogout, onLeft }: Props) {
 
       <Profile state={state} me={me} call={call} refresh={refresh} />
 
-      <AvatarStudio me={me} call={call} refresh={refresh} />
+      <AvatarStudio me={me} call={call} refresh={refresh} drawing={drawing} onDraw={onDraw} />
 
       <section class="card stack">
         <h3>Members</h3>
@@ -325,29 +329,35 @@ function Profile({ state, me, call, refresh }: { state: ClubState; me: Member; c
   );
 }
 
-function AvatarStudio({ me, call, refresh }: { me: Member; call: Call; refresh: () => Promise<void> }) {
+function AvatarStudio({
+  me,
+  call,
+  refresh,
+  drawing,
+  onDraw,
+}: {
+  me: Member;
+  call: Call;
+  refresh: () => Promise<void>;
+  drawing: boolean;
+  onDraw: (vibe: string) => Promise<void>;
+}) {
   const [vibe, setVibe] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [starting, setStarting] = useState(false);
+  const busy = drawing || starting;
   const [line, setLine] = useState(0);
 
   useEffect(() => {
     if (!busy) return;
-    const t = setInterval(() => setLine((l) => (l + 1) % OVEN.length), 2600);
+    const t = setInterval(() => setLine((l) => Math.min(l + 1, OVEN.length - 1)), 9000);
     return () => clearInterval(t);
   }, [busy]);
 
   async function generate() {
-    setBusy(true);
+    setStarting(true);
     setLine(0);
-    try {
-      await call('POST', '/api/me/avatar', { vibe });
-      await refresh();
-      toast('Behold, your new face! 🎨', 'party');
-    } catch (err) {
-      toast(errMsg(err), 'error');
-    } finally {
-      setBusy(false);
-    }
+    await onDraw(vibe);
+    setStarting(false);
   }
 
   async function shuffle() {
@@ -372,7 +382,13 @@ function AvatarStudio({ me, call, refresh }: { me: Member; call: Call; refresh: 
         </div>
       </div>
       {busy ? (
-        <Spinner label={OVEN[line]} />
+        <div class="stack-sm center">
+          <Spinner label={OVEN[line]} />
+          <p class="small muted-text">
+            Our artist takes its time: usually 30–90 seconds. Feel free to wander off, it keeps drawing in the background and we’ll
+            let you know. 🎨
+          </p>
+        </div>
       ) : (
         <>
           <input

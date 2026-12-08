@@ -14,11 +14,16 @@
     "run_worker_first": ["/api/*"]
   },
   "triggers": { "crons": ["17 3 * * *"] },
+  // AI avatars are drawn in the background, one Durable Object per member.
+  "durable_objects": { "bindings": [{ "name": "AVATARS", "class_name": "AvatarStudio" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["AvatarStudio"] }],
   "observability": { "enabled": true },
   "vars": {
     "SUPABASE_URL": "https://xthlvlzqiakyzndoqxao.supabase.co",
     "KIMI_BASE_URL": "https://api.moonshot.ai/anthropic",
-    "KIMI_MODEL": "kimi-k2.6",
+    "KIMI_MODEL": "kimi-k3",
+    // Kimi 3 always thinks; effort is low, high or max (max is slow: minutes per avatar).
+    "KIMI_EFFORT": "high",
     // AI avatar limits: per IP, per member, and for the whole app.
     "AI_LIMIT_IP_DAY": "5",
     "AI_LIMIT_IP_MONTH": "30",

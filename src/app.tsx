@@ -64,6 +64,8 @@ function Shell() {
   const [weighing, setWeighing] = useState(false);
   const [switcher, setSwitcher] = useState(false);
   const [seenAt, setSeenAt] = useState('');
+  const [drawing, setDrawing] = useState(false);
+  const drawTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const session = sessions.find((s) => s.groupId === currentId) ?? null;
   const token = session?.token;
@@ -154,6 +156,46 @@ function Shell() {
     }
   }, [session, call, loadState]);
 
+  const stopDrawPoll = () => {
+    if (drawTimer.current) clearTimeout(drawTimer.current);
+    drawTimer.current = null;
+  };
+
+  /** Follows a background avatar drawing until it is done or failed. */
+  const pollDrawing = useCallback(() => {
+    stopDrawPoll();
+    setDrawing(true);
+    const tick = async () => {
+      try {
+        const job = await call<{ status: string; error: string | null }>('GET', '/api/me/avatar');
+        if (job.status === 'drawing') {
+          drawTimer.current = setTimeout(tick, 4000);
+          return;
+        }
+        setDrawing(false);
+        if (job.status === 'done') {
+          await Promise.all([loadState(), loadFeed()]);
+          confetti();
+          toast('Behold, your new face! 🎨', 'party');
+        } else if (job.status === 'failed') {
+          toast(job.error ?? 'The avatar did not work out. Try again!', 'error');
+        }
+      } catch {
+        drawTimer.current = setTimeout(tick, 8000);
+      }
+    };
+    drawTimer.current = setTimeout(tick, 4000);
+  }, [call, loadState, loadFeed]);
+
+  async function drawAvatar(vibe: string) {
+    try {
+      await call('POST', '/api/me/avatar', { vibe });
+      pollDrawing();
+    } catch (err) {
+      toast(msg(err), 'error');
+    }
+  }
+
   async function loadMore() {
     const last = posts[posts.length - 1];
     if (!last) return;
@@ -181,6 +223,11 @@ function Shell() {
     setSeenAt(localStorage.getItem(`chonk.seen.${currentId}`) ?? '');
     if (!fresh) loadState();
     loadFeed();
+    stopDrawPoll();
+    setDrawing(false);
+    call<{ status: string }>('GET', '/api/me/avatar')
+      .then((job) => job.status === 'drawing' && pollDrawing())
+      .catch(() => {});
     const feedTimer = setInterval(() => document.visibilityState === 'visible' && loadFeed(), 20_000);
     const stateTimer = setInterval(() => document.visibilityState === 'visible' && loadState(), 90_000);
     const onVisible = () => {
@@ -193,6 +240,7 @@ function Shell() {
     return () => {
       clearInterval(feedTimer);
       clearInterval(stateTimer);
+      stopDrawPoll();
       document.removeEventListener('visibilitychange', onVisible);
     };
   }, [token]);
@@ -378,6 +426,8 @@ function Shell() {
           <Club
             state={state}
             call={call}
+            drawing={drawing}
+            onDraw={drawAvatar}
             refresh={loadState}
             onLogout={logout}
             onLeft={() => {

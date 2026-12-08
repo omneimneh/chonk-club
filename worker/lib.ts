@@ -2,12 +2,14 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
 export interface Env {
   ASSETS: Fetcher;
+  AVATARS: DurableObjectNamespace<import('./avatar-studio').AvatarStudio>;
   SUPABASE_URL: string;
   SUPABASE_SECRET_KEY: string;
   IP_SALT: string;
   KIMI_API_KEY?: string;
   KIMI_BASE_URL: string;
   KIMI_MODEL: string;
+  KIMI_EFFORT: string;
   AI_LIMIT_IP_DAY: string;
   AI_LIMIT_IP_MONTH: string;
   AI_LIMIT_MEMBER_DAY: string;
