@@ -70,6 +70,8 @@ function Shell() {
   const postsRef = useRef<Post[]>([]);
   const preloaded = useRef<ClubState | null>(null);
   postsRef.current = posts;
+  const stateRef = useRef<ClubState | null>(null);
+  stateRef.current = state;
 
   const updateSessions = (list: Session[]) => {
     setSessions(list);
@@ -144,10 +146,13 @@ function Shell() {
       const older = oldest ? postsRef.current.filter((p) => p.createdAt < oldest) : [];
       setPosts([...fresh, ...older]);
       if (!older.length) setHasMore(r.hasMore);
+      // A post from someone we don't know yet means a new member joined: refresh the club.
+      const known = stateRef.current?.members;
+      if (known && fresh.some((p) => p.memberId && !known.some((m) => m.id === p.memberId))) loadState();
     } catch {
       /* the next poll will try again */
     }
-  }, [session, call]);
+  }, [session, call, loadState]);
 
   async function loadMore() {
     const last = posts[posts.length - 1];
