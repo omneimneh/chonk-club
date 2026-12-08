@@ -1,3 +1,4 @@
+import { Component, type ComponentChildren } from 'preact';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import {
   api,
@@ -41,10 +42,40 @@ const msg = (err: unknown) => (err instanceof HttpError ? err.message : 'Somethi
 export function App() {
   return (
     <>
-      <Shell />
+      <Boundary>
+        <Shell />
+      </Boundary>
       <Toaster />
     </>
   );
+}
+
+/** Shows a way out instead of a blank page if a screen crashes. */
+class Boundary extends Component<{ children: ComponentChildren }, { error: Error | null }> {
+  state = { error: null as Error | null };
+
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+
+  componentDidCatch(error: Error) {
+    console.error('render crash:', error);
+  }
+
+  render() {
+    if (!this.state.error) return this.props.children;
+    return (
+      <div class="welcome">
+        <section class="card stack center">
+          <h3>😿 Oops, the app tripped over a donut</h3>
+          <p class="small muted-text">{this.state.error.message || String(this.state.error)}</p>
+          <button class="btn big" onClick={() => location.reload()}>
+            🔄 Reload
+          </button>
+        </section>
+      </div>
+    );
+  }
 }
 
 function Shell() {

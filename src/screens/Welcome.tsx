@@ -68,7 +68,17 @@ export function Welcome({ sessions, initialCode, initialLink, onSignedIn, onOpen
   };
   const redeem = (e: Event) => {
     e.preventDefault();
-    run(() => api('POST', '/api/link/redeem', { code: linkCode }));
+    run(async () => {
+      const r = await api<{ token?: string; groupId?: string; isInvite?: boolean }>('POST', '/api/link/redeem', { code: linkCode });
+      if (r.isInvite) {
+        setCode(linkCode);
+        setLinkCode('');
+        setMode('join');
+        toast('That’s your club’s invite code! Now type your name to log back in. 🎟️');
+        return null;
+      }
+      return { token: r.token!, groupId: r.groupId! };
+    });
   };
 
   return (
@@ -209,7 +219,7 @@ export function Welcome({ sessions, initialCode, initialLink, onSignedIn, onOpen
         {mode === 'link' && (
           <form class="stack" onSubmit={redeem}>
             <p class="muted-text">
-              Got a login code from your other phone (or a rescue code from an admin)? Pop it in to continue as yourself.
+              Got a one-time login code from your other phone, or a rescue code from an admin? Pop it in to continue as yourself. (To log back in with the club's invite code, use “Join a club” with the same name.)
             </p>
             <label class="field">
               <span>Login code</span>

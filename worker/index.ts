@@ -240,7 +240,12 @@ app.post('/api/link/redeem', async (c) => {
     await sb.from('link_codes').delete().eq('code_hash', await sha256(`link:${code}`)).gt('expires_at', new Date().toISOString()).select('member_id'),
     'redeem',
   ) as { member_id: string }[];
-  if (!claimed.length) throw new ApiError(404, 'That code is invalid or expired.');
+  if (!claimed.length) {
+    // A common mix-up: the club's invite code typed here. Send them to the join form instead.
+    const club = check(await sb.from('groups').select('id').eq('invite_code', code).maybeSingle(), 'invite check');
+    if (club) return c.json({ isInvite: true });
+    throw new ApiError(404, 'That code is invalid or expired.');
+  }
 
   const member = check(await sb.from('members').select('id, group_id').eq('id', claimed[0].member_id).maybeSingle(), 'member') as
     | { id: string; group_id: string }
@@ -661,6 +666,19 @@ app.delete('/api/admin/members/:id', auth, adminOnly, async (c) => {
 });
 
 app.all('/api/*', (c) => c.json({ error: 'Not found.' }, 404));
+// Hashed build files. A file from an older deploy is gone: answer 404 instead of the
+// single-page fallback, which would hand the browser HTML (cached for a year) where it
+// expects a script, leaving a blank page.
+app.get('/assets/*', async (c) => {
+  const res = await c.env.ASSETS.fetch(c.req.raw);
+  if (!res.ok || (res.headers.get('content-type') ?? '').includes('text/html')) {
+    return c.text('Not found', 404, { 'cache-control': 'no-store' });
+  }
+  const out = new Response(res.body, res);
+  out.headers.set('cache-control', 'public, max-age=31536000, immutable');
+  return out;
+});
+
 app.all('*', (c) => c.env.ASSETS.fetch(c.req.raw));
 
 export { AvatarStudio } from './avatar-studio';
