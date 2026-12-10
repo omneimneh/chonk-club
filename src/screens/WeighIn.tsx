@@ -93,7 +93,7 @@ export function WeighInSheet({ open, state, onClose, onSave }: Props) {
         />
 
         <button class="btn big pink" disabled={busy || !valid}>
-          {busy ? 'Consulting the scale gods…' : 'Weigh me in ⚖️'}
+          {busy ? 'Asking the scale nicely…' : 'Weigh me in ⚖️'}
         </button>
         <p class="small muted-text center">
           {state.me.shareWeights ? 'Your club can see this weight.' : 'The club only sees your % change, not the number. 🤫'}

@@ -31,7 +31,7 @@ const OVEN = [
   'Sketching the silhouette…',
   'Teaching the AI to draw cheeks…',
   'Adding a healthy amount of chonk…',
-  'Consulting the council of cats…',
+  'Fluffing the hair…',
   'Mixing pastel paint…',
   'Shading the tummy…',
   'Almost there, adding sparkle…',
